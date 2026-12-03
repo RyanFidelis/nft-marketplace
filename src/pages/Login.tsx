@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -12,25 +13,41 @@ function Login() {
   const [password, setPassword] = useState('demo123');
 
   const mutation = useMutation({
-    mutationFn: () =>
-      api.post('/auth/login', {
+    mutationFn: async () => {
+      const response = await api.post('/auth/login', {
         email,
         password
-      }),
+      });
 
-    onSuccess: async ({ data }) => {
+      return response.data;
+    },
+
+    onSuccess: async data => {
       const user = normalizeUser(data);
-      if (typeof data?.token !== 'string' || !data.token || !user) {
+
+      if (
+        typeof data?.token !== 'string' ||
+        !data.token ||
+        !user
+      ) {
         throw new Error('A API retornou uma sessão inválida.');
       }
 
-      qc.clear();
       localStorage.setItem('obsidian-token', data.token);
       localStorage.setItem('obsidian-user', JSON.stringify(user));
 
-      await qc.invalidateQueries();
+      // Atualiza a sessão compartilhada imediatamente.
+      qc.setQueryData(['session'], user);
 
-      nav({ to: '/collection' });
+      // Atualiza somente os dados dependentes da conta.
+      await qc.invalidateQueries({
+        predicate: query => query.queryKey[0] !== 'session'
+      });
+
+      nav({
+        to: '/collection',
+        replace: true
+      });
     }
   });
 
@@ -69,8 +86,9 @@ function Login() {
           <button
             className="btn btn-full"
             onClick={() => mutation.mutate()}
+            disabled={mutation.isPending}
           >
-            Entrar
+            {mutation.isPending ? 'Entrando...' : 'Entrar'}
           </button>
 
           {mutation.isError && (

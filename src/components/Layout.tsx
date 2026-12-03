@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 import {
@@ -5,9 +6,7 @@ import {
   ShoppingBag,
   Menu,
   X,
-  Sparkles,
-  UserRound,
-  Heart
+  Sparkles
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
@@ -21,7 +20,6 @@ export function Header() {
   const [term, setTerm] = useState('');
 
   const navigate = useNavigate();
-
   const session = useSession();
 
   const cart = useQuery<CartItem[]>({
@@ -29,9 +27,16 @@ export function Header() {
     queryFn: async () => (await api.get('/cart')).data
   });
 
+  const cartQuantity = (cart.data || []).reduce(
+    (total, item) => total + item.quantity,
+    0
+  );
+
   const suggestions = nfts
     .filter(n =>
-      `${n.name} ${n.creator}`.toLowerCase().includes(term.toLowerCase())
+      `${n.name} ${n.creator}`
+        .toLowerCase()
+        .includes(term.toLowerCase())
     )
     .slice(0, 5);
 
@@ -51,13 +56,30 @@ export function Header() {
     });
 
     setSearchOpen(false);
+    setMobileOpen(false);
   };
+
+  const openProfile = () => {
+    setMobileOpen(false);
+    navigate({ to: '/profile' });
+  };
+
+  const avatarInitial = (
+    session.data?.name ||
+    session.data?.email ||
+    'U'
+  ).slice(0, 1).toUpperCase();
 
   return (
     <>
       <header className="topbar">
         <div className="nav-wrap">
-          <Link to="/" className="brand">
+
+          <Link
+            to="/"
+            className="brand"
+            onClick={() => setMobileOpen(false)}
+          >
             <span className="brand-mark">
               <Sparkles size={18} />
             </span>
@@ -72,7 +94,12 @@ export function Header() {
           </nav>
 
           <div className="nav-actions">
-            <button className="search-shortcut" onClick={openSearch}>
+
+            <button
+              className="search-shortcut"
+              onClick={openSearch}
+              aria-label="Buscar NFTs"
+            >
               <Search size={16} />
               <span>Buscar NFTs</span>
               <kbd>⌘ K</kbd>
@@ -80,27 +107,24 @@ export function Header() {
 
             <button
               className="cart-icon"
-              aria-label="Carrinho"
+              aria-label={`Carrinho com ${cartQuantity} itens`}
               onClick={() => navigate({ to: '/cart' })}
             >
               <ShoppingBag size={19} />
 
-              {(cart.data || []).reduce((s, i) => s + i.quantity, 0) > 0 && (
-                <i>
-                  {(cart.data || []).reduce(
-                    (s, i) => s + i.quantity,
-                    0
-                  )}
-                </i>
+              {cartQuantity > 0 && (
+                <i>{cartQuantity}</i>
               )}
             </button>
 
             {session.data ? (
               <button
                 className="avatar"
-                onClick={() => navigate({ to: '/profile' })}
+                aria-label="Meu perfil"
+                title="Meu perfil"
+                onClick={openProfile}
               >
-                {session.data.name.slice(0, 1)}
+                {avatarInitial}
               </button>
             ) : (
               <button
@@ -113,21 +137,48 @@ export function Header() {
 
             <button
               className="mobile-menu"
-              onClick={() => setMobileOpen(v => !v)}
-              aria-label="Abrir menu"
+              onClick={() => setMobileOpen(value => !value)}
+              aria-label={mobileOpen ? 'Fechar menu' : 'Abrir menu'}
+              aria-expanded={mobileOpen}
             >
               {mobileOpen ? <X /> : <Menu />}
             </button>
+
           </div>
         </div>
 
         {mobileOpen && (
           <div className="mobile-nav">
-            <Link to="/">Explorar</Link>
-            <Link to="/favorites">Favoritos</Link>
-            <Link to="/collection">Minha coleção</Link>
-            <Link to="/profile">Meu perfil</Link>
-            <button onClick={openSearch}>Buscar NFTs</button>
+            <Link to="/" onClick={() => setMobileOpen(false)}>
+              Explorar
+            </Link>
+
+            <Link to="/favorites" onClick={() => setMobileOpen(false)}>
+              Favoritos
+            </Link>
+
+            <Link to="/collection" onClick={() => setMobileOpen(false)}>
+              Minha coleção
+            </Link>
+
+            {session.data ? (
+              <button onClick={openProfile}>
+                Meu perfil
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  setMobileOpen(false);
+                  navigate({ to: '/login' });
+                }}
+              >
+                Entrar
+              </button>
+            )}
+
+            <button onClick={openSearch}>
+              Buscar NFTs
+            </button>
           </div>
         )}
       </header>
@@ -135,13 +186,14 @@ export function Header() {
       {searchOpen && (
         <div
           className="search-overlay"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) {
+          onMouseDown={event => {
+            if (event.target === event.currentTarget) {
               setSearchOpen(false);
             }
           }}
         >
           <div className="search-popover">
+
             <div className="global-search-field">
               <Search size={19} />
 
@@ -150,8 +202,16 @@ export function Header() {
                 autoComplete="off"
                 placeholder="Busque por NFT ou artista..."
                 value={term}
-                onChange={e => setTerm(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && submitSearch()}
+                onChange={event => setTerm(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') {
+                    submitSearch();
+                  }
+
+                  if (event.key === 'Escape') {
+                    setSearchOpen(false);
+                  }
+                }}
               />
 
               <button
@@ -166,7 +226,7 @@ export function Header() {
               {term ? 'RESULTADOS DA BUSCA' : 'OBRAS EM DESTAQUE'}
             </div>
 
-            {suggestions.length ? (
+            {suggestions.length > 0 ? (
               suggestions.map(n => (
                 <button
                   className="search-suggestion"
@@ -184,12 +244,15 @@ export function Header() {
 
                   <span>
                     <b>{n.name}</b>
+
                     <small>
                       {n.creator} · {Number(n.price).toFixed(2)} ETH
                     </small>
                   </span>
 
-                  <span className="suggestion-open">Ver obra</span>
+                  <span className="suggestion-open">
+                    Ver obra
+                  </span>
                 </button>
               ))
             ) : (
@@ -204,6 +267,7 @@ export function Header() {
             >
               Ver todos os resultados
             </button>
+
           </div>
         </div>
       )}
@@ -215,6 +279,7 @@ export function Footer() {
   return (
     <footer className="footer">
       <div className="footer-top">
+
         <div className="brand">
           <span className="brand-mark">
             <Sparkles size={18} />
@@ -230,6 +295,7 @@ export function Footer() {
           <Link to="/collection">Minha coleção</Link>
           <a href="mailto:hello@obsidian.art">Contato</a>
         </div>
+
       </div>
 
       <div className="footer-bottom">
